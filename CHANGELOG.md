@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- An opt-in "Only movies with a digital release" toggle under Discovery. When on, movie rows skip titles that are still cinema-only or not released at all: TMDB home-release dates (digital, disc, TV) decide, and older titles always count as released. Series rows and "Watch it again" are unaffected (#80).
+
 ## 1.18.2 - 2026-12-12
 
 ### Fixed
