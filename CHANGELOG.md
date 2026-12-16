@@ -7,6 +7,28 @@
 - An opt-in "Only movies with a digital release" toggle under Discovery. When on, movie rows skip titles that are still cinema-only or not released at all: TMDB home-release dates (digital, disc, TV) decide, older titles always count as released, and rows fetch extra candidates so they don't come back short. Series rows and "Watch it again" are unaffected (#80).
 
 - An opt-in "Let the AI pick each row's titles" toggle in the AI features section. With an LLM key set, each catalog row is built from three times the scored candidates and the model picks and orders the final titles; unknown or duplicate picks are dropped and missing slots fill from the scored order, so a failing or lazy model never empties or shortens a row. Runs during the background resync only; "Watch it again" can't be reselected, and without a key nothing changes.
+
+## 1.18.2 - 2026-12-12
+
+### Fixed
+
+- Saving the configuration while Redis was unreachable reported success and handed out a manifest URL that then answered 401 on every request, or lost the link between a provider account and its settings so the next visit created a duplicate. A failed save now returns an error asking to try again (#223).
+
+## 1.18.1 - 2026-12-12
+
+### Changed
+
+- The release-year slider on the configure page now reaches back to 1900 instead of stopping at 1970. The default range still starts at 1970, so existing and new accounts get the same rows until the left end is moved (#226).
+
+### Fixed
+
+- "Because you watched this title" rows. A watched item that arrived without a title, as Nuvio's watch-progress entries do, now gets its title from TMDB for the row name (#219, #220).
+- The Anthropic provider for AI catalog titles. Every call failed before a request was sent, so key validation always answered "Could not generate with this key/model" and rows kept their template names. The locked `pydantic-ai-slim` could not build messages for the `anthropic` 2.x SDK; it is now upgraded (#227).
+
+### Security
+
+- Upgraded the locked dependencies to pick up upstream security fixes.
+
 ## 1.18.0 - 2026-11-13
 
 ### Added

@@ -9,6 +9,7 @@ from async_lru import alru_cache
 from cryptography.fernet import Fernet, InvalidToken
 from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.kdf.pbkdf2 import PBKDF2HMAC
+from fastapi import HTTPException
 from loguru import logger
 
 from app.core.config import settings
@@ -85,17 +86,12 @@ class TokenStore:
         return f"{self.IDENTITY_KEY_PREFIX}{provider}:{provider_user_id}"
 
     async def _set_with_token_ttl(self, key: str, value: str) -> None:
-        # Identity index and merge alias entries are the only link between a
-        # provider account and the token holding its settings. A silently lost
-        # write detaches the account: the next configure visit finds no matching
-        # identity and mints a duplicate. Fail the request instead.
-        stored: bool
-        if settings.TOKEN_TTL_SECONDS and settings.TOKEN_TTL_SECONDS > 0:
-            stored = await redis_service.set(key, value, settings.TOKEN_TTL_SECONDS)
-        else:
-            stored = await redis_service.set(key, value)
-        if not stored:
-            raise RuntimeError("Failed to persist identity/alias record to Redis")
+        # redis_service.set answers False on a connection error instead of raising.
+        # These are account records, not caches that rebuild: a lost one is a
+        # manifest URL that 401s, or an account the next configure visit duplicates.
+        ttl = settings.TOKEN_TTL_SECONDS if settings.TOKEN_TTL_SECONDS > 0 else None
+        if not await redis_service.set(key, value, ttl):
+            raise HTTPException(status_code=503, detail="Could not save your account. Please try again.")
 
     async def get_token_for_identity(self, provider: str, provider_user_id: str) -> str | None:
         token = await redis_service.get(self._identity_key(provider, provider_user_id))
@@ -152,18 +148,7 @@ class TokenStore:
             if block and block.get("api_key"):
                 block["api_key"] = self._encrypt_once(block["api_key"])
 
-        json_str = json.dumps(storage_data)
-
-        if settings.TOKEN_TTL_SECONDS and settings.TOKEN_TTL_SECONDS > 0:
-            stored = await redis_service.set(key, json_str, settings.TOKEN_TTL_SECONDS)
-        else:
-            stored = await redis_service.set(key, json_str)
-        if not stored:
-            # redis_service.set() swallows connection errors and returns False.
-            # Reporting success on a failed write hands out a token that no
-            # worker can ever load, which surfaces later as a 401 for a token
-            # the API just reported as stored. Fail at write time instead.
-            raise RuntimeError(f"[{redact_token(token)}] Failed to persist user data to Redis")
+        await self._set_with_token_ttl(key, json.dumps(storage_data))
 
         # Settings changes alter the catalog list, so a cached manifest built from
         # the old settings must not survive the write.
